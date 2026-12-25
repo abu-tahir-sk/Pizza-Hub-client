@@ -19,6 +19,7 @@ import {
   Star,
   Store,
   Sun,
+  Ticket,
   Users,
   UtensilsCrossed,
   X,
@@ -55,6 +56,7 @@ const NAV: Record<string, NavItem[]> = {
     { href: "/dashboard/vendor/items", label: "My Menu Items", icon: UtensilsCrossed },
     { href: "/dashboard/vendor/orders", label: "Customer Orders", icon: ClipboardList },
     { href: "/dashboard/vendor/reviews", label: "Customer Reviews", icon: Star },
+    { href: "/dashboard/vendor/coupons", label: "Promo Coupons", icon: Ticket },
     { href: "/dashboard/vendor/subscription", label: "Subscription", icon: CreditCard },
   ],
   customer: [
@@ -66,6 +68,7 @@ const NAV: Record<string, NavItem[]> = {
     { href: "/dashboard/admin/users", label: "Manage Users", icon: Users },
     { href: "/dashboard/admin/items", label: "Manage Menu Items", icon: UtensilsCrossed },
     { href: "/dashboard/admin/orders", label: "Manage Orders", icon: ClipboardList },
+    { href: "/dashboard/admin/coupons", label: "Promo Coupons", icon: Ticket },
     { href: "/dashboard/admin/transactions", label: "Transactions", icon: CreditCard },
   ],
 };

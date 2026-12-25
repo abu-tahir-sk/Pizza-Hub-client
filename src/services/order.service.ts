@@ -7,6 +7,7 @@ export interface PlaceOrderInput {
   deliveryAddress: string;
   message?: string;
   quantity?: number;
+  couponCode?: string;
 }
 
 export async function placeOrder(orderData: PlaceOrderInput): Promise<Order> {

@@ -270,6 +270,11 @@ export default function CustomerOrdersPage() {
                     <p className="text-sm font-extrabold text-[#f43f5e] mt-0.5">
                       {formatPrice(selectedOrder.totalAmount ?? (detItem?.price ?? 0) * (selectedOrder.quantity || 1))}
                     </p>
+                    {selectedOrder.couponCode && (selectedOrder.discountAmount ?? 0) > 0 && (
+                      <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        Promo {selectedOrder.couponCode}: -{formatPrice(selectedOrder.discountAmount ?? 0)}
+                      </p>
+                    )}
                   </div>
                 </div>
 

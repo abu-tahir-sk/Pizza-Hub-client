@@ -69,6 +69,9 @@ export interface Order {
   vendorId: User | string;
   customerId: User | string;
   quantity?: number;
+  subtotalAmount?: number;
+  discountAmount?: number;
+  couponCode?: string | null;
   totalAmount?: number;
   paymentMethod?: PaymentMethod;
   paymentStatus?: PaymentStatus;
@@ -120,5 +123,32 @@ export interface Review {
   verifiedPurchase: boolean;
   createdAt: string;
   updatedAt?: string;
+}
+
+export type DiscountType = "percentage" | "fixed";
+
+export interface Coupon {
+  _id: string;
+  code: string;
+  discountType: DiscountType;
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscountAmount?: number | null;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string;
+  isActive: boolean;
+  vendorId?: string | { _id: string; name: string; businessName?: string } | null;
+  createdBy?: string | { _id: string; name: string; role?: string };
+  createdAt: string;
+}
+
+export interface CouponValidationResult {
+  code: string;
+  discountType: DiscountType;
+  discountValue: number;
+  subtotal: number;
+  discountAmount: number;
+  finalTotal: number;
 }
 

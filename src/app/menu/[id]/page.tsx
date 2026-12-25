@@ -22,10 +22,12 @@ import {
   ShieldCheck,
   Star,
   Store,
+  Tag,
   Trash2,
   Truck,
+  X,
 } from "lucide-react";
-import type { MenuItem, Review } from "@/types";
+import type { CouponValidationResult, MenuItem, Review } from "@/types";
 import type { AppUser } from "@/lib/types";
 import {
   fetchMenuItemById,
@@ -34,6 +36,7 @@ import {
   checkReviewEligibility,
   createReview,
   deleteReview,
+  validateCoupon,
   ApiError,
   type ReviewEligibilityResponse,
 } from "@/lib/api";
@@ -73,6 +76,9 @@ function ItemDetails() {
   const [address, setAddress] = useState("");
   const [message, setMessage] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponValidationResult | null>(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -190,6 +196,41 @@ function ItemDetails() {
     };
   }, [params.id, user?.id]);
 
+  async function handleApplyCoupon() {
+    if (!item || !promoCodeInput.trim()) return;
+    setApplyingCoupon(true);
+    try {
+      const res = await validateCoupon({
+        code: promoCodeInput.trim(),
+        itemId: item._id,
+        quantity,
+      });
+      setAppliedCoupon(res);
+      toast.success(`Promo code ${res.code} applied! You saved ${formatPrice(res.discountAmount)}`);
+    } catch (err) {
+      setAppliedCoupon(null);
+      toast.error(err instanceof ApiError ? err.message : "Invalid promo code");
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
+
+  async function handleQuantityChange(nextQty: number) {
+    setQuantity(nextQty);
+    if (appliedCoupon && item) {
+      try {
+        const res = await validateCoupon({
+          code: appliedCoupon.code,
+          itemId: item._id,
+          quantity: nextQty,
+        });
+        setAppliedCoupon(res);
+      } catch {
+        setAppliedCoupon(null);
+      }
+    }
+  }
+
   async function handleOrder(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!item) return;
@@ -201,6 +242,7 @@ function ItemDetails() {
         deliveryAddress: address,
         message,
         quantity,
+        couponCode: appliedCoupon?.code,
       });
 
       try {
@@ -378,7 +420,7 @@ function ItemDetails() {
                         <div className="flex items-center rounded-lg border border-border bg-card">
                           <button
                             type="button"
-                            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                            onClick={() => void handleQuantityChange(Math.max(1, quantity - 1))}
                             disabled={quantity <= 1}
                             className="grid size-10 place-items-center rounded-l-lg hover:bg-muted disabled:opacity-40 transition-colors"
                           >
@@ -389,7 +431,7 @@ function ItemDetails() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                            onClick={() => void handleQuantityChange(Math.min(10, quantity + 1))}
                             disabled={quantity >= 10}
                             className="grid size-10 place-items-center rounded-r-lg hover:bg-muted disabled:opacity-40 transition-colors"
                           >
@@ -445,6 +487,81 @@ function ItemDetails() {
                       />
                     </div>
 
+                    {/* Promo Code */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="promoCode">
+                        Promo Code <span className="font-normal text-muted-foreground">(optional)</span>
+                      </Label>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <Tag className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            id="promoCode"
+                            placeholder="e.g. PIZZA20"
+                            value={promoCodeInput}
+                            disabled={Boolean(appliedCoupon)}
+                            onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                            className="h-10 pl-9 uppercase font-mono"
+                          />
+                        </div>
+                        {appliedCoupon ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setPromoCodeInput("");
+                            }}
+                            className="h-10 border-red-500/30 text-red-600 hover:bg-red-500/10"
+                          >
+                            <X className="size-4 mr-1" /> Remove
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={applyingCoupon || !promoCodeInput.trim()}
+                            onClick={() => void handleApplyCoupon()}
+                            className="h-10 font-semibold"
+                          >
+                            {applyingCoupon ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              "Apply"
+                            )}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Price Summary Breakdown */}
+                    <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3.5 text-sm">
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span>Subtotal ({quantity}x)</span>
+                        <span>{formatPrice(item.price * quantity)}</span>
+                      </div>
+                      {appliedCoupon && (
+                        <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                          <span>
+                            Discount ({appliedCoupon.code} ·{" "}
+                            {appliedCoupon.discountType === "percentage"
+                              ? `${appliedCoupon.discountValue}%`
+                              : formatPrice(appliedCoupon.discountValue)}
+                            )
+                          </span>
+                          <span>-{formatPrice(appliedCoupon.discountAmount)}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between border-t border-border pt-1.5 font-extrabold text-foreground">
+                        <span>Final Total</span>
+                        <span className="text-[#f43f5e]">
+                          {formatPrice(
+                            appliedCoupon ? appliedCoupon.finalTotal : item.price * quantity
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
                     {/* Order Button (Cash on Delivery / Order Confirmation) */}
                     <Button
                       type="submit"
@@ -456,7 +573,11 @@ function ItemDetails() {
                       ) : (
                         <Truck className="size-5 mr-2" />
                       )}
-                      {submitting ? "Processing…" : `Place Order (${formatPrice(item.price * quantity)})`}
+                      {submitting
+                        ? "Processing…"
+                        : `Place Order (${formatPrice(
+                            appliedCoupon ? appliedCoupon.finalTotal : item.price * quantity
+                          )})`}
                     </Button>
 
                     <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground text-center">
