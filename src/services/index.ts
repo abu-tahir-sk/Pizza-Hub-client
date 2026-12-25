@@ -14,3 +14,4 @@ export * from "./admin.service";
 export * from "./user.service";
 export * from "./review.service";
 export * from "./coupon.service";
+export * from "./notification.service";

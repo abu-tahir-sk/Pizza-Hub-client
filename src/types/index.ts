@@ -152,3 +152,21 @@ export interface CouponValidationResult {
   finalTotal: number;
 }
 
+export type NotificationType =
+  | "order_placed"
+  | "order_accepted"
+  | "order_rejected"
+  | "order_cancelled"
+  | "system";
+
+export interface AppNotification {
+  _id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  link: string;
+  isRead: boolean;
+  createdAt: string;
+}
+

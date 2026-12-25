@@ -12,6 +12,7 @@ import {
   MapPin,
   MessageSquare,
   Pizza,
+  Printer,
   Store,
   XCircle,
 } from "lucide-react";
@@ -71,6 +72,130 @@ export default function CustomerOrdersPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function handlePrintReceipt(order: Order) {
+    const item = typeof order.itemId === "object" ? order.itemId : null;
+    const vendor = typeof order.vendorId === "object" ? (order.vendorId as VendorInfo) : null;
+    const qty = order.quantity || 1;
+    const subtotal = order.subtotalAmount ?? (item?.price ?? 0) * qty;
+    const discount = order.discountAmount ?? 0;
+    const finalTotal = order.totalAmount ?? subtotal;
+
+    const win = window.open("", "_blank", "width=760,height=840");
+    if (!win) {
+      toast.error("Please allow pop-ups in your browser to print or save the receipt.");
+      return;
+    }
+
+    const escapeHtml = (str: string) =>
+      str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>PizzaHub Receipt - ${escapeHtml(order._id)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; color: #1c1917; margin: 0; padding: 36px; background: #fff; }
+    .box { max-width: 640px; margin: 0 auto; border: 1px solid #e7e5e4; border-radius: 14px; padding: 32px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #f43f5e; padding-bottom: 18px; margin-bottom: 22px; }
+    .brand { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+    .brand span { color: #f43f5e; }
+    .meta { text-align: right; font-size: 12px; color: #57534e; }
+    .status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; background: #f5f5f4; color: #1c1917; margin-top: 4px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px; font-size: 13px; }
+    .label { font-size: 11px; text-transform: uppercase; color: #78716c; font-weight: 700; margin-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
+    th { text-align: left; border-bottom: 1px solid #e7e5e4; padding: 10px 0; color: #78716c; font-size: 11px; text-transform: uppercase; }
+    td { padding: 12px 0; border-bottom: 1px solid #f5f5f4; }
+    .right { text-align: right; }
+    .totals { margin-left: auto; width: 260px; font-size: 13px; }
+    .totals-row { display: flex; justify-content: space-between; padding: 5px 0; color: #57534e; }
+    .totals-final { display: flex; justify-content: space-between; padding-top: 10px; margin-top: 6px; border-top: 2px solid #1c1917; font-size: 16px; font-weight: 800; color: #1c1917; }
+    .footer { margin-top: 28px; padding-top: 14px; border-top: 1px dashed #d6d3d1; text-align: center; font-size: 11px; color: #78716c; }
+    @media print { body { padding: 0; } .box { border: none; } }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="header">
+      <div>
+        <div class="brand">Pizza<span>Hub</span></div>
+        <div style="font-size:12px;color:#78716c;margin-top:4px;">Official Order Invoice / Receipt</div>
+      </div>
+      <div class="meta">
+        <div><strong>Order ID:</strong> ${escapeHtml(order._id)}</div>
+        <div><strong>Ordered:</strong> ${escapeHtml(formatDateTime(order.createdAt))}</div>
+        <div class="status">${escapeHtml(order.status)}</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="label">Restaurant / Vendor</div>
+        <div><strong>${escapeHtml(vendor?.businessName || vendor?.name || "PizzaHub Vendor")}</strong></div>
+      </div>
+      <div>
+        <div class="label">Delivery Date</div>
+        <div><strong>${escapeHtml(formatDate(order.deliveryDate))}</strong></div>
+      </div>
+      <div>
+        <div class="label">Delivery Address</div>
+        <div>${escapeHtml(order.deliveryAddress)}</div>
+      </div>
+      <div>
+        <div class="label">Payment Method</div>
+        <div>Cash on Delivery</div>
+      </div>
+    </div>
+
+    ${order.message ? `<div style="margin-bottom:20px;font-size:12px;background:#fafaf9;padding:10px 12px;border-radius:8px;"><strong>Special Instructions:</strong> ${escapeHtml(order.message)}</div>` : ""}
+
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="right">Qty</th>
+          <th class="right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>${escapeHtml(item?.itemName || "Menu Item")}</strong></td>
+          <td class="right">${qty}</td>
+          <td class="right">${escapeHtml(formatPrice(subtotal))}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="totals-row">
+        <span>Subtotal</span>
+        <span>${escapeHtml(formatPrice(subtotal))}</span>
+      </div>
+      ${discount > 0 ? `<div class="totals-row" style="color:#059669;"><span>Promo (${escapeHtml(order.couponCode || "DISCOUNT")})</span><span>-${escapeHtml(formatPrice(discount))}</span></div>` : ""}
+      <div class="totals-final">
+        <span>Total Payable</span>
+        <span>${escapeHtml(formatPrice(finalTotal))}</span>
+      </div>
+    </div>
+
+    <div class="footer">
+      Thank you for ordering with PizzaHub! You can save this receipt as PDF using your browser print dialog.
+    </div>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   }
 
   const visible = filter === "all" ? orders : orders.filter((o) => o.status === filter);
@@ -334,25 +459,32 @@ export default function CustomerOrdersPage() {
                 ) : null}
               </div>
 
-              <DialogFooter className="flex items-center justify-between gap-2 sm:justify-between">
-                {isPending ? (
+              <DialogFooter className="flex flex-wrap items-center justify-between gap-2 sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
+                    type="button"
                     variant="outline"
-                    className="border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400 gap-1.5 text-xs"
-                    disabled={busyId === selectedOrder._id}
-                    onClick={async () => {
-                      await handleCancel(selectedOrder);
-                      setSelectedOrder(null);
-                    }}
+                    onClick={() => handlePrintReceipt(selectedOrder)}
+                    className="gap-1.5 text-xs cursor-pointer"
                   >
-                    <XCircle className="size-4" />
-                    {busyId === selectedOrder._id ? "Cancelling…" : "Cancel this order"}
+                    <Printer className="size-3.5" />
+                    Print / Download Receipt
                   </Button>
-                ) : (
-                  <p className="text-xs text-muted-foreground italic">
-                    This order is {selectedOrder.status} and cannot be modified.
-                  </p>
-                )}
+                  {isPending ? (
+                    <Button
+                      variant="outline"
+                      className="border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400 gap-1.5 text-xs"
+                      disabled={busyId === selectedOrder._id}
+                      onClick={async () => {
+                        await handleCancel(selectedOrder);
+                        setSelectedOrder(null);
+                      }}
+                    >
+                      <XCircle className="size-4" />
+                      {busyId === selectedOrder._id ? "Cancelling…" : "Cancel this order"}
+                    </Button>
+                  ) : null}
+                </div>
                 <Button variant="secondary" onClick={() => setSelectedOrder(null)} className="text-xs">
                   Close
                 </Button>

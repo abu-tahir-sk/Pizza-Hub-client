@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { NotificationBell } from "@/components/layout/notification-bell";
 
 export function SiteHeader() {
   const { data: session, isPending, refetch } = useSession();
@@ -184,6 +185,9 @@ export function SiteHeader() {
               <div className="h-10 w-28 animate-pulse rounded-full bg-muted" />
             ) : user ? (
               <div className="flex items-center gap-3">
+                {/* 0. In-App Notification Bell */}
+                <NotificationBell />
+
                 {/* 1. Theme Appearance Toggle */}
                 <button
                   type="button"
