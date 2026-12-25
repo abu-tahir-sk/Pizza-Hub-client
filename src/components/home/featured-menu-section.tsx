@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowRight, ChefHat, Crown, Sparkles, Store } from "lucide-react";
+import { ArrowRight, ChefHat, Crown, Sparkles, Star, Store } from "lucide-react";
 import type { MenuItem } from "@/types";
 import { fetchFeaturedMenu, fetchMenuItems } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -175,10 +175,21 @@ export function FeaturedMenuSection() {
 
                     {/* Card Content */}
                     <div className="flex flex-1 flex-col pt-3 px-1 pb-1">
-                      {/* Pizza Name */}
-                      <h3 className="line-clamp-1 text-sm font-bold text-foreground group-hover:text-[#f59e0b] transition-colors">
-                        {item.itemName}
-                      </h3>
+                      {/* Pizza Name & Rating */}
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="line-clamp-1 text-sm font-bold text-foreground group-hover:text-[#f59e0b] transition-colors">
+                          {item.itemName}
+                        </h3>
+                        {(item.ratingCount ?? 0) > 0 && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-500">
+                            <Star className="size-3 fill-amber-500 text-amber-500" />
+                            {(item.rating ?? 0).toFixed(1)}
+                            <span className="font-normal text-muted-foreground">
+                              ({item.ratingCount})
+                            </span>
+                          </span>
+                        )}
+                      </div>
 
                       {/* Description */}
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">

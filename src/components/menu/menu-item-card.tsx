@@ -25,8 +25,8 @@ export function MenuItemCard({ item, index = 0, priority = false }: MenuItemCard
     item.images?.[0] ??
     "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80";
 
-  const rating = item.rating ?? 5.0;
-  const ratingCount = item.ratingCount ?? 42;
+  const rating = item.rating ?? 0;
+  const ratingCount = item.ratingCount ?? 0;
 
   return (
     <motion.article
@@ -98,17 +98,34 @@ export function MenuItemCard({ item, index = 0, priority = false }: MenuItemCard
             </h3>
           </Link>
 
-          {/* 5 Golden Stars (Exactly matching reference picture) */}
+          {/* Rating Stars */}
           <div className="flex items-center gap-1 text-amber-500">
-            {[...Array(5)].map((_, i) => (
-              <Star
-                key={i}
-                className="size-3.5 fill-amber-500 text-amber-500 transition-transform duration-300 group-hover:scale-115"
-                style={{ transitionDelay: `${i * 35}ms` }}
-              />
-            ))}
+            {[...Array(5)].map((_, i) => {
+              const filled = ratingCount > 0 && i < Math.round(rating);
+              return (
+                <Star
+                  key={i}
+                  className={cn(
+                    "size-3.5 transition-transform duration-300 group-hover:scale-115",
+                    filled
+                      ? "fill-amber-500 text-amber-500"
+                      : "text-muted-foreground/30"
+                  )}
+                  style={{ transitionDelay: `${i * 35}ms` }}
+                />
+              );
+            })}
             <span className="text-[11px] font-bold text-muted-foreground ml-1.5">
-              {rating.toFixed(1)} <span className="font-normal opacity-75">({ratingCount})</span>
+              {ratingCount > 0 ? (
+                <>
+                  {rating.toFixed(1)}{" "}
+                  <span className="font-normal opacity-75">
+                    ({ratingCount} {ratingCount === 1 ? "review" : "reviews"})
+                  </span>
+                </>
+              ) : (
+                <span className="font-normal opacity-75">No reviews yet</span>
+              )}
             </span>
           </div>
 

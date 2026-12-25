@@ -95,11 +95,30 @@ export interface Transaction {
 }
 
 export interface Review {
-  id: string;
-  userName: string;
-  userAvatar: string;
+  _id: string;
+  id?: string;
+  itemId:
+    | string
+    | {
+        _id: string;
+        itemName: string;
+        images?: string[];
+        category?: string;
+        price?: number;
+      };
+  vendorId: string;
+  customerId:
+    | string
+    | {
+        _id: string;
+        name: string;
+        image?: string | null;
+        email?: string;
+      };
   rating: number;
   comment: string;
-  date: string;
+  verifiedPurchase: boolean;
+  createdAt: string;
+  updatedAt?: string;
 }
 

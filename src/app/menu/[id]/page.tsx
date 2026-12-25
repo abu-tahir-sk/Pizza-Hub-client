@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Heart,
   Loader2,
+  Lock,
   MapPin,
   MessageSquare,
   Minus,
@@ -21,15 +22,25 @@ import {
   ShieldCheck,
   Star,
   Store,
+  Trash2,
   Truck,
 } from "lucide-react";
-import type { MenuItem } from "@/types";
+import type { MenuItem, Review } from "@/types";
 import type { AppUser } from "@/lib/types";
-import { fetchMenuItemById, placeOrder, ApiError } from "@/lib/api";
+import {
+  fetchMenuItemById,
+  placeOrder,
+  fetchItemReviews,
+  checkReviewEligibility,
+  createReview,
+  deleteReview,
+  ApiError,
+  type ReviewEligibilityResponse,
+} from "@/lib/api";
 import { useSession } from "@/lib/auth-client";
 import { useFavorites } from "@/context/favorites-context";
 import { AuthGuard } from "@/components/auth/auth-guard";
-import { formatPrice, cn } from "@/lib/utils";
+import { formatPrice, formatDate, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -64,54 +75,98 @@ function ItemDetails() {
   const [quantity, setQuantity] = useState(1);
   const [submitting, setSubmitting] = useState(false);
 
-  const [reviews, setReviews] = useState<{ id: string; name: string; rating: number; comment: string; date: string }[]>([
-    {
-      id: "r1",
-      name: "Alex Morgan",
-      rating: 5,
-      comment: "The crust blistering and sourdough aroma are incredible! Arrived steaming hot in 22 minutes.",
-      date: "Yesterday",
-    },
-    {
-      id: "r2",
-      name: "Sophia Chen",
-      rating: 5,
-      comment: "Generous cheese pull, fresh organic basil, and perfectly balanced tomato sauce. A new favorite!",
-      date: "3 days ago",
-    },
-  ]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [averageRating, setAverageRating] = useState<number>(0);
+  const [totalReviews, setTotalReviews] = useState<number>(0);
+  const [reviewsLoading, setReviewsLoading] = useState<boolean>(true);
+  const [eligibility, setEligibility] = useState<ReviewEligibilityResponse>({
+    canReview: false,
+    hasAcceptedOrder: false,
+    alreadyReviewed: false,
+  });
   const [newRating, setNewRating] = useState(5);
   const [newComment, setNewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
 
-  function handleReviewSubmit(e: React.FormEvent) {
+  async function handleReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!newComment.trim()) return;
-    const rev = {
-      id: `rev_${Date.now()}`,
-      name: user?.name ?? "Friendly Customer",
-      rating: newRating,
-      comment: newComment.trim(),
-      date: "Just now",
-    };
-    setReviews([rev, ...reviews]);
-    setNewComment("");
-    toast.success("Thank you for your review!");
+    if (!item || !newComment.trim()) return;
+    setSubmittingReview(true);
+    try {
+      const res = await createReview({
+        itemId: item._id,
+        rating: newRating,
+        comment: newComment.trim(),
+      });
+      setReviews((prev) => [res.review, ...prev]);
+      setAverageRating(res.averageRating);
+      setTotalReviews(res.totalReviews);
+      setEligibility({
+        canReview: false,
+        hasAcceptedOrder: true,
+        alreadyReviewed: true,
+      });
+      setNewComment("");
+      setNewRating(5);
+      toast.success("Thank you! Your verified review has been published.");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.message : "Could not submit your review. Please try again.";
+      toast.error(msg);
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
+
+  async function handleDeleteReview(reviewId: string) {
+    setDeletingReviewId(reviewId);
+    try {
+      const res = await deleteReview(reviewId);
+      setReviews((prev) => prev.filter((r) => r._id !== reviewId));
+      setAverageRating(res.rating);
+      setTotalReviews(res.ratingCount);
+      setEligibility((prev) => ({
+        ...prev,
+        canReview: prev.hasAcceptedOrder,
+        alreadyReviewed: false,
+      }));
+      toast.success("Review deleted");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not delete review");
+    } finally {
+      setDeletingReviewId(null);
+    }
   }
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setReviewsLoading(true);
       try {
-        const data = await fetchMenuItemById(params.id);
+        const [data, revRes] = await Promise.all([
+          fetchMenuItemById(params.id),
+          fetchItemReviews(params.id).catch(() => ({
+            reviews: [],
+            averageRating: 0,
+            totalReviews: 0,
+          })),
+        ]);
         if (!cancelled) {
           if (!data || data.status !== "approved") setNotFound(true);
           else setItem(data);
+          setReviews(revRes.reviews);
+          setAverageRating(revRes.averageRating);
+          setTotalReviews(revRes.totalReviews);
         }
       } catch {
         if (!cancelled) setNotFound(true);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setReviewsLoading(false);
+        }
       }
     }
     void load();
@@ -119,6 +174,21 @@ function ItemDetails() {
       cancelled = true;
     };
   }, [params.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.id || !params.id) return;
+    checkReviewEligibility(params.id)
+      .then((res) => {
+        if (!cancelled) setEligibility(res);
+      })
+      .catch(() => {
+        // ignore eligibility check errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id, user?.id]);
 
   async function handleOrder(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -400,22 +470,25 @@ function ItemDetails() {
           </motion.div>
         </div>
 
-        {/* ─── Customer Reviews & Ratings (Optional Requirement) ─── */}
+        {/* ─── Verified Customer Reviews & Ratings ─── */}
         <section className="mt-14 space-y-6 border-t border-border pt-10">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
                 <Star className="size-5 fill-amber-400 text-amber-500" />
                 <h2 className="text-2xl font-bold tracking-tight text-foreground">
-                  Customer Reviews &amp; Ratings
+                  Verified Reviews &amp; Ratings
                 </h2>
               </div>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Read authentic feedback from fellow pizza lovers or submit your own.
+                Authentic feedback from customers with an accepted order for this item.
               </p>
             </div>
             <div className="flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-300">
-              <Star className="size-3.5 fill-current text-amber-500" /> 4.9 · Highly Rated
+              <Star className="size-3.5 fill-current text-amber-500" />
+              {totalReviews > 0
+                ? `${averageRating.toFixed(1)} · ${totalReviews} Verified ${totalReviews === 1 ? "Review" : "Reviews"}`
+                : "No reviews yet"}
             </div>
           </div>
 
@@ -428,29 +501,95 @@ function ItemDetails() {
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-4 lg:col-span-7"
             >
-              {reviews.map((rev) => (
-                <Card key={rev.id} className="border-border bg-card">
-                  <CardContent className="space-y-2 p-5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <span className="grid size-8 place-items-center rounded-full bg-orange-100 text-xs font-bold text-[#f43f5e] dark:bg-stone-800 dark:text-orange-400">
-                          {rev.name.slice(0, 2).toUpperCase()}
-                        </span>
-                        <div>
-                          <p className="text-sm font-bold text-foreground">{rev.name}</p>
-                          <p className="text-[11px] text-muted-foreground">{rev.date}</p>
-                        </div>
-                      </div>
-                      <div className="flex text-amber-400">
-                        {Array.from({ length: rev.rating }).map((_, i) => (
-                          <Star key={i} className="size-3.5 fill-current" />
-                        ))}
-                      </div>
-                    </div>
-                    <p className="text-sm leading-relaxed text-muted-foreground">{rev.comment}</p>
+              {reviewsLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-28 w-full rounded-xl" />
+                  <Skeleton className="h-28 w-full rounded-xl" />
+                </div>
+              ) : reviews.length === 0 ? (
+                <Card className="border-dashed border-border bg-card">
+                  <CardContent className="py-12 text-center">
+                    <Star className="mx-auto mb-2 size-8 text-muted-foreground/40" />
+                    <p className="font-semibold text-foreground">No verified reviews yet</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Order this item and once accepted by the vendor, you can be the first to review it!
+                    </p>
                   </CardContent>
                 </Card>
-              ))}
+              ) : (
+                reviews.map((rev) => {
+                  const reviewer =
+                    typeof rev.customerId === "object" ? rev.customerId : null;
+                  const reviewerName = reviewer?.name || "Verified Customer";
+                  const reviewerId = reviewer?._id ?? (typeof rev.customerId === "string" ? rev.customerId : "");
+                  const isMine = Boolean(user?.id && reviewerId === user.id);
+
+                  return (
+                    <Card key={rev._id} className="border-border bg-card">
+                      <CardContent className="space-y-2.5 p-5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2.5">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-orange-100 text-xs font-bold text-[#f43f5e] dark:bg-stone-800 dark:text-orange-400">
+                              {reviewerName.slice(0, 2).toUpperCase()}
+                            </span>
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-foreground">{reviewerName}</p>
+                                {rev.verifiedPurchase && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 gap-1 text-[10px] font-bold px-2 py-0"
+                                  >
+                                    <ShieldCheck className="size-3" />
+                                    Verified Buyer
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">
+                                {formatDate(rev.createdAt)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <div className="flex text-amber-400">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={cn(
+                                    "size-3.5",
+                                    i < rev.rating
+                                      ? "fill-amber-400 text-amber-400"
+                                      : "text-muted-foreground/30"
+                                  )}
+                                />
+                              ))}
+                            </div>
+                            {isMine && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteReview(rev._id)}
+                                disabled={deletingReviewId === rev._id}
+                                aria-label="Delete your review"
+                                className="rounded p-1 text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors"
+                              >
+                                {deletingReviewId === rev._id ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="size-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-sm leading-relaxed text-muted-foreground">
+                          {rev.comment}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })
+              )}
             </motion.div>
 
             {/* Leave a review form */}
@@ -465,45 +604,85 @@ function ItemDetails() {
                 <CardContent className="space-y-4 p-6">
                   <div className="flex items-center gap-2">
                     <MessageSquare className="size-4 text-[#f43f5e]" />
-                    <h3 className="font-bold text-foreground">Leave a Review</h3>
+                    <h3 className="font-bold text-foreground">Leave a Verified Review</h3>
                   </div>
-                  <form onSubmit={handleReviewSubmit} className="space-y-3.5">
-                    <div className="space-y-1">
-                      <Label className="text-xs">Your Rating</Label>
-                      <div className="flex gap-1.5">
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => setNewRating(s)}
-                            className="p-1 text-amber-400 hover:scale-110 transition-transform"
-                          >
-                            <Star
-                              className={`size-6 ${
-                                s <= newRating ? "fill-amber-400 text-amber-400" : "text-stone-300 dark:text-stone-600"
-                              }`}
-                            />
-                          </button>
-                        ))}
+
+                  {isOwner ? (
+                    <div className="rounded-lg border border-border bg-muted/50 p-4 text-xs text-muted-foreground flex items-start gap-2.5">
+                      <Lock className="size-4 shrink-0 mt-0.5 text-amber-500" />
+                      <p>Vendors cannot submit reviews on their own menu items.</p>
+                    </div>
+                  ) : eligibility.alreadyReviewed ? (
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2.5">
+                      <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
+                      <p>
+                        Thank you! You have already submitted a verified review for this item.
+                      </p>
+                    </div>
+                  ) : !eligibility.hasAcceptedOrder ? (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+                      <ShieldCheck className="size-4 shrink-0 mt-0.5" />
+                      <p>
+                        Only customers with an <span className="font-bold">accepted order</span> for
+                        this item can submit a Verified Buyer review. Place an order above to share
+                        your feedback once accepted!
+                      </p>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleReviewSubmit} className="space-y-3.5">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Your Rating</Label>
+                        <div className="flex gap-1.5">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              onClick={() => setNewRating(s)}
+                              className="p-1 text-amber-400 hover:scale-110 transition-transform"
+                            >
+                              <Star
+                                className={`size-6 ${
+                                  s <= newRating
+                                    ? "fill-amber-400 text-amber-400"
+                                    : "text-stone-300 dark:text-stone-600"
+                                }`}
+                              />
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="space-y-1">
-                      <Label htmlFor="reviewText" className="text-xs">Your Experience</Label>
-                      <Textarea
-                        id="reviewText"
-                        required
-                        rows={3}
-                        placeholder="Tell others about the crust, sauce, freshness and delivery speed…"
-                        value={newComment}
-                        onChange={(e) => setNewComment(e.target.value)}
-                      />
-                    </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="reviewText" className="text-xs">
+                          Your Experience
+                        </Label>
+                        <Textarea
+                          id="reviewText"
+                          required
+                          minLength={3}
+                          maxLength={1000}
+                          rows={3}
+                          placeholder="Tell others about the crust, sauce, freshness and delivery speed…"
+                          value={newComment}
+                          onChange={(e) => setNewComment(e.target.value)}
+                        />
+                      </div>
 
-                    <Button type="submit" size="sm" className="bg-[#f43f5e] hover:bg-[#e11d48]">
-                      <Send className="size-3.5" /> Submit Review
-                    </Button>
-                  </form>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={submittingReview}
+                        className="bg-[#f43f5e] hover:bg-[#e11d48] cursor-pointer"
+                      >
+                        {submittingReview ? (
+                          <Loader2 className="size-3.5 animate-spin mr-1.5" />
+                        ) : (
+                          <Send className="size-3.5 mr-1.5" />
+                        )}
+                        {submittingReview ? "Submitting…" : "Submit Verified Review"}
+                      </Button>
+                    </form>
+                  )}
                 </CardContent>
               </Card>
             </motion.div>

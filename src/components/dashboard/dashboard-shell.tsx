@@ -16,6 +16,7 @@ import {
   PlusCircle,
   Settings,
   ShoppingBag,
+  Star,
   Store,
   Sun,
   Users,
@@ -53,6 +54,7 @@ const NAV: Record<string, NavItem[]> = {
     { href: "/dashboard/vendor", label: "Overview", icon: LayoutDashboard, exact: true },
     { href: "/dashboard/vendor/items", label: "My Menu Items", icon: UtensilsCrossed },
     { href: "/dashboard/vendor/orders", label: "Customer Orders", icon: ClipboardList },
+    { href: "/dashboard/vendor/reviews", label: "Customer Reviews", icon: Star },
     { href: "/dashboard/vendor/subscription", label: "Subscription", icon: CreditCard },
   ],
   customer: [
