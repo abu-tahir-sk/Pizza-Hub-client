@@ -53,7 +53,9 @@ export default function VendorReviewsPage() {
 
   const fiveStarCount = distribution[5] || 0;
   const uniqueItemsCount = new Set(
-    reviews.map((r) => (typeof r.itemId === "object" ? r.itemId._id : r.itemId))
+    reviews
+      .map((r) => (typeof r.itemId === "object" && r.itemId ? r.itemId._id : r.itemId))
+      .filter(Boolean)
   ).size;
 
   const visible =

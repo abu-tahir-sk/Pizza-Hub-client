@@ -296,7 +296,7 @@ function ItemDetails() {
     );
   }
 
-  const vendor = typeof item.vendorId === "object" ? item.vendorId : null;
+  const vendor = typeof item.vendorId === "object" && item.vendorId ? item.vendorId : null;
   const vendorName = vendor?.businessName || vendor?.name || "PizzaHub Vendor";
   const isOwner = vendor?._id != null && vendor._id === user?.id;
   const isCustomer = user?.role === "customer";
@@ -640,7 +640,7 @@ function ItemDetails() {
               ) : (
                 reviews.map((rev) => {
                   const reviewer =
-                    typeof rev.customerId === "object" ? rev.customerId : null;
+                    typeof rev.customerId === "object" && rev.customerId ? rev.customerId : null;
                   const reviewerName = reviewer?.name || "Verified Customer";
                   const reviewerId = reviewer?._id ?? (typeof rev.customerId === "string" ? rev.customerId : "");
                   const isMine = Boolean(user?.id && reviewerId === user.id);
