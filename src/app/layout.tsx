@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -48,12 +49,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="flex min-h-full flex-col" suppressHydrationWarning>
-        {/* Apply the saved theme before first paint to avoid a light flash. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("pizzahub-theme");if(t!=="light"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){document.documentElement.classList.add("dark");}})();`,
-          }}
-        />
+        <Script id="pizzahub-theme-init" strategy="beforeInteractive">
+          {`(function(){try{var t=localStorage.getItem("pizzahub-theme");if(t!=="light"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){document.documentElement.classList.add("dark");}})();`}
+        </Script>
         <Providers>
           <AppShell>{children}</AppShell>
         </Providers>
